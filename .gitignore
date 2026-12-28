@@ -1,0 +1,9 @@
+.env
+.env.*
+wp-config.php
+*.log
+*.bak
+*.sql
+*.pem
+*.key
+.DS_Store
