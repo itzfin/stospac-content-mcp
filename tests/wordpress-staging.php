@@ -22,6 +22,21 @@ function stospac_fixture( $status, $type = 'post', $password = '', $author = 1 )
     stospac_test( ! is_wp_error( $id ) && (int) $id > 0, 'Synthetic fixture created' );
     return (int) $id;
 }
+function stospac_rpc_json( $data ) {
+    if ( is_string( $data ) ) {
+        $decoded = json_decode( $data, true );
+        if ( is_array( $decoded ) ) return $decoded;
+        foreach ( preg_split( '/\r?\n/', $data ) as $line ) {
+            if ( 0 === strpos( $line, 'data:' ) ) {
+                $decoded = json_decode( trim( substr( $line, 5 ) ), true );
+                if ( is_array( $decoded ) && ( isset( $decoded['result'] ) || isset( $decoded['error'] ) ) ) return $decoded;
+            }
+        }
+        return array();
+    }
+    if ( is_object( $data ) ) return json_decode( wp_json_encode( $data ), true ) ?: array();
+    return is_array( $data ) ? $data : array();
+}
 function stospac_draft_count() {
     return (int) wp_count_posts( 'post' )->draft;
 }
@@ -90,18 +105,29 @@ stospac_test( $init()->get_status() >= 400, 'Restricted MCP REST initialization 
 wp_set_current_user( $admin->ID );
 $resp = $init();
 stospac_test( 200 === $resp->get_status(), 'Authorized MCP REST initialization succeeds' );
-$data = $resp->get_data();
+$raw = $resp->get_data();
+$data = stospac_rpc_json( $raw );
+WP_CLI::log( 'MCP initialize response shape: ' . gettype( $raw ) . '; decoded keys: ' . implode( ',', array_keys( $data ) ) );
+if ( isset( $data['error']['code'] ) ) WP_CLI::log( 'MCP initialize error code: ' . (int) $data['error']['code'] );
 stospac_test( is_array( $data ) && isset( $data['result'] ) && ! isset( $data['error'] ), 'MCP initialize returns JSON-RPC result' );
 $headers = array_change_key_case( $resp->get_headers(), CASE_LOWER );
 $session = $headers['mcp-session-id'] ?? null;
 stospac_test( is_string( $session ) && '' !== $session, 'MCP session established' );
+$notice = new WP_REST_Request( 'POST', $route );
+$notice->set_header( 'Content-Type', 'application/json' );
+$notice->set_header( 'Accept', 'application/json, text/event-stream' );
+$notice->set_header( 'Mcp-Session-Id', $session );
+$notice->set_header( 'MCP-Protocol-Version', '2025-11-25' );
+$notice->set_body( wp_json_encode( array( 'jsonrpc' => '2.0', 'method' => 'notifications/initialized' ) ) );
+$notice_response = rest_do_request( $notice );
+stospac_test( $notice_response->get_status() < 400, 'MCP initialized notification accepted' );
 $req = new WP_REST_Request( 'POST', $route );
 $req->set_header( 'Content-Type', 'application/json' );
 $req->set_header( 'Accept', 'application/json, text/event-stream' );
 $req->set_header( 'Mcp-Session-Id', $session );
 $req->set_header( 'MCP-Protocol-Version', '2025-11-25' );
 $req->set_body( wp_json_encode( array( 'jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list', 'params' => (object) array() ) ) );
-$tools = rest_do_request( $req )->get_data();
+$tools = stospac_rpc_json( rest_do_request( $req )->get_data() );
 stospac_test( isset( $tools['result']['tools'] ) && 3 === count( $tools['result']['tools'] ), 'MCP lists exactly three tools' );
 $names = array_column( $tools['result']['tools'], 'name' );
 foreach ( array( 'list-site-content', 'read-site-content', 'save-draft' ) as $suffix ) {
