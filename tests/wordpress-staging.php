@@ -133,7 +133,32 @@ $names = array_column( $tools['result']['tools'], 'name' );
 foreach ( array( 'list-site-content', 'read-site-content', 'save-draft' ) as $suffix ) {
     stospac_test( count( array_filter( $names, function ( $name ) use ( $suffix ) { return false !== strpos( $name, $suffix ); } ) ) === 1, 'MCP tool present: ' . $suffix );
 }
+
+// Exercise the actual MCP transport tool-call path, using only disposable content.
+$rpc_call = function ( $method, $params, $id ) use ( $route, $session ) {
+    $request = new WP_REST_Request( 'POST', $route );
+    $request->set_header( 'Content-Type', 'application/json' );
+    $request->set_header( 'Accept', 'application/json, text/event-stream' );
+    $request->set_header( 'Mcp-Session-Id', $session );
+    $request->set_header( 'MCP-Protocol-Version', '2025-11-25' );
+    $request->set_body( wp_json_encode( array( 'jsonrpc' => '2.0', 'id' => $id, 'method' => $method, 'params' => $params ) ) );
+    return rest_do_request( $request );
+};
+$read_name = array_values( array_filter( $names, function ( $name ) { return false !== strpos( $name, 'read-site-content' ); } ) )[0];
+$save_name = array_values( array_filter( $names, function ( $name ) { return false !== strpos( $name, 'save-draft' ); } ) )[0];
+$read_response = stospac_rpc_json( $rpc_call( 'tools/call', array( 'name' => $read_name, 'arguments' => array( 'id' => $draft ) ), 3 )->get_data() );
+stospac_test( isset( $read_response['result'] ) && empty( $read_response['result']['isError'] ) && ! isset( $read_response['error'] ), 'MCP read tool call succeeds' );
+$before_mcp = stospac_draft_count();
+$mcp_payload = array( 'type' => 'post', 'title' => 'Synthetic MCP transport draft', 'content' => '<p>Transport fixture</p>' );
+$dry_response = stospac_rpc_json( $rpc_call( 'tools/call', array( 'name' => $save_name, 'arguments' => $mcp_payload ), 4 )->get_data() );
+stospac_test( isset( $dry_response['result'] ) && empty( $dry_response['result']['isError'] ) && $before_mcp === stospac_draft_count(), 'MCP write without confirmation performs no write' );
+$save_response = stospac_rpc_json( $rpc_call( 'tools/call', array( 'name' => $save_name, 'arguments' => $mcp_payload + array( 'confirm' => true ) ), 5 )->get_data() );
+stospac_test( isset( $save_response['result'] ) && empty( $save_response['result']['isError'] ) && $before_mcp + 1 === stospac_draft_count(), 'MCP confirmed write creates one draft' );
+wp_set_current_user( 0 );
+stospac_test( $rpc_call( 'tools/list', (object) array(), 6 )->get_status() >= 400, 'MCP session does not bypass authentication' );
+wp_set_current_user( $admin->ID );
 unset( $session, $headers, $resp );
+
 $list = stospac_call( 'list-site-content', array( 'type' => 'post', 'limit' => 100 ) );
 stospac_test( ! is_wp_error( $list ) && isset( $list['items'] ), 'Authorized list works' );
 $ids = array_column( $list['items'], 'id' );
@@ -144,7 +169,7 @@ foreach ( array( $private, $protected, 999999999 ) as $id ) {
 stospac_test( is_wp_error( stospac_call( 'list-site-content', array( 'type' => 'invalid' ) ) ), 'Invalid type denied' );
 stospac_test( is_wp_error( stospac_call( 'list-site-content', array( 'type' => 'post', 'limit' => 999 ) ) ), 'Invalid limit denied' );
 $before = stospac_draft_count();
-$payload = array( 'title' => 'Synthetic CI new draft', 'content' => '<p>Safe test body</p>', 'type' => 'post' );
+$payload = array( 'title' => 'Synthetic CI new draft', 'content' => '<p>Safe test body</p><script>synthetic</script>', 'type' => 'post' );
 $r = stospac_call( 'save-draft', $payload );
 stospac_test( ! is_wp_error( $r ) && ! empty( $r['dry_run'] ) && $before === stospac_draft_count(), 'Omitted confirmation is a dry run' );
 $r = stospac_call( 'save-draft', $payload + array( 'confirm' => false ) );
@@ -154,6 +179,7 @@ stospac_test( $before === stospac_draft_count(), 'Non-boolean confirmation does 
 $r = stospac_call( 'save-draft', $payload + array( 'confirm' => true ) );
 stospac_test( ! is_wp_error( $r ) && ! empty( $r['performed'] ) && 'draft' === get_post_status( $r['id'] ) && $before + 1 === stospac_draft_count(), 'Confirmed request creates a draft only' );
 $new_id = (int) $r['id'];
+stospac_test( false === strpos( get_post( $new_id )->post_content, '<script' ) && false !== strpos( get_post( $new_id )->post_content, '<p>' ), 'Disallowed HTML removed; safe markup retained' );
 $read = stospac_call( 'read-site-content', array( 'id' => $new_id ) );
 stospac_test( ! is_wp_error( $read ) && ! empty( $read['revision_hash'] ), 'Read returns revision hash' );
 $edit = array( 'id' => $new_id, 'title' => 'Updated test draft', 'content' => '<p>New test body</p>', 'confirm' => true );
@@ -176,9 +202,15 @@ wp_set_current_user( $author_id );
 stospac_test( is_wp_error( stospac_call( 'read-site-content', array( 'id' => $draft ) ) ), 'Object-level permissions deny another author draft' );
 stospac_test( is_wp_error( stospac_call( 'save-draft', array_replace( $payload, array( 'type' => 'page', 'confirm' => true ) ) ) ), 'Restricted account cannot create pages' );
 wp_set_current_user( $admin->ID );
-$log = get_option( 'stospac_content_mcp_audit', array() );
-stospac_test( is_array( $log ) && count( $log ) > 0 && count( $log ) <= 200, 'Audit records exist and are bounded' );
-foreach ( $log as $entry ) {
-    stospac_test( array_keys( $entry ) === array( 't', 'user', 'ability', 'status' ), 'Audit contains only documented metadata' );
+// Exercise retention at the configured limit without 200 external requests.
+for ( $i = 0; $i < 205; $i++ ) {
+    stospac_content_mcp_audit( 'synthetic-audit-fixture', array(), array( 'performed' => true ) );
 }
+$log = get_option( 'stospac_content_mcp_audit', array() );
+stospac_test( is_array( $log ) && 200 === count( $log ), 'Audit records exist and are bounded' );
+$audit_ok = true;
+foreach ( $log as $entry ) {
+    $audit_ok = $audit_ok && array_keys( $entry ) === array( 't', 'user', 'ability', 'status' );
+}
+stospac_test( $audit_ok, 'Audit contains only documented metadata' );
 WP_CLI::success( 'WordPress staging checks completed.' );
