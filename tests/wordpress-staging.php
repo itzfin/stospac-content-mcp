@@ -1,6 +1,8 @@
 <?php
 // Run only via WP-CLI against the disposable CI installation.
-if ( ! defined( 'WP_CLI' ) || ! WP_CLI || 'local' !== wp_get_environment_type() || 'https://stospac-ci.invalid' !== get_option( 'home' ) ) {
+if ( ! defined( 'WP_CLI' ) || ! WP_CLI || 'true' !== getenv( 'GITHUB_ACTIONS' ) ||
+    'local' !== wp_get_environment_type() || 'stospac-ci.invalid' !== wp_parse_url( get_option( 'home' ), PHP_URL_HOST ) ||
+    'stospac-ci.invalid' !== wp_parse_url( get_option( 'siteurl' ), PHP_URL_HOST ) || 'Disposable Stospac CI' !== get_option( 'blogname' ) ) {
     throw new RuntimeException( 'Disposable CI environment required.' );
 }
 function stospac_test( $condition, $message ) {

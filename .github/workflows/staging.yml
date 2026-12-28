@@ -42,6 +42,8 @@ jobs:
           wp config create --dbname=stospac_ci --dbuser=root --dbpass=ci-only-example --dbhost=127.0.0.1:3306
           wp config set WP_ENVIRONMENT_TYPE local
           wp core install --url=https://stospac-ci.invalid --title='Disposable Stospac CI' --admin_user=ci-admin --admin_password="$(openssl rand -hex 24)" --admin_email=ci@stospac-ci.invalid --skip-email
+          wp option update home https://stospac-ci.invalid
+          wp option update siteurl https://stospac-ci.invalid
           mkdir -p "$RUNNER_TEMP/stospac-wp/wp-content/plugins/stospac-content-mcp"
           cp stospac-content-mcp.php "$RUNNER_TEMP/stospac-wp/wp-content/plugins/stospac-content-mcp/"
           wp plugin activate stospac-content-mcp
