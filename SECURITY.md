@@ -2,7 +2,7 @@
 
 ## Status
 
-This is a pre-release candidate, not independently audited or approved for production. Only the community edition is in scope. The private administration plugin has not been updated or released.
+This is a pre-release candidate. The automated staging suite passed in one isolated configuration, but it has not been independently audited or approved for production. Only the community edition is in scope. The private administration plugin has not been updated or released.
 
 ## Security boundary
 

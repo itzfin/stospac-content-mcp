@@ -22,4 +22,4 @@ Use a disposable WordPress staging installation with synthetic posts and account
 - [ ] Confirm supported MCP clients can read and save drafts with documented authentication, and that clients obtain real human approval.
 - [ ] Review source and dependencies independently; complete the security and licensing checklist privately.
 
-No items in this runtime test plan were executed during candidate preparation. Passing the checklist is necessary but does not guarantee security.
+A substantial automated subset of this plan passed on a disposable runner. See [STAGING-RESULTS.md](STAGING-RESULTS.md) for the precise scope. The remaining manual/environment-specific checks are still required before production deployment, including real client/authentication, proxy/TLS, admin UI, concurrent edits, dependency and licensing review. Do not interpret a green CI run as a guarantee of security.

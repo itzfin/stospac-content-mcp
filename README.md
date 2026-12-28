@@ -1,6 +1,6 @@
 # Stospac Content MCP
 
-**0.1.0-rc.1 — unpublished release candidate; staging use only until verified.**
+**0.1.0-rc.1 — experimental release candidate; not recommended for production.**
 
 Stospac Content MCP is a small, GPL-licensed WordPress plugin that lets an authorized website owner review pages and posts and prepare drafts through AI assistants compatible with the WordPress MCP Adapter. It originated from an AI-assisted WordPress administration integration used by the maintainer and privately made available to customers.
 
@@ -22,7 +22,7 @@ Access is disabled by default. The plugin requires HTTPS, authenticated WordPres
 - The [WordPress MCP Adapter](https://github.com/WordPress/mcp-adapter), with a compatible HTTP transport and custom transport permission callback.
 - HTTPS and an authenticated MCP client on a staging site you control.
 
-Compatibility with particular WordPress, PHP and adapter versions has not yet been verified. No claim of endorsement by WordPress, Anthropic or OpenAI is made.
+Automated disposable staging tests passed with WordPress 6.9, PHP 8.5.4 and MCP Adapter 0.7.4. See [STAGING-RESULTS.md](STAGING-RESULTS.md) for evidence and limits. Other versions and real hosted/client deployments remain unverified. No claim of endorsement by WordPress, Anthropic or OpenAI is made.
 
 ## Installation on staging
 

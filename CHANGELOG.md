@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0-rc.1 (unpublished)
+## 0.1.0-rc.1 (release candidate)
 
 - Initial community release candidate derived from Stospac Admin Abilities for MCP 1.3.0.
 - New plugin name, namespace, configuration keys and audit option; no migration of private installations.
@@ -10,4 +10,4 @@
 - Removed broad administrative, user, plugin, settings, deletion, publication and executable-file abilities from this edition.
 - Included GPL licensing, documentation and a staging test plan.
 
-No production deployment or runtime compatibility test has been performed.
+Automated WordPress/MCP staging tests passed for WordPress 6.9, PHP 8.5.4, and MCP Adapter 0.7.4. No production deployment or independent security audit has been performed.
