@@ -1,0 +1,63 @@
+name: Disposable WordPress staging
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only-example
+          MYSQL_DATABASE: stospac_ci
+        ports:
+          - 127.0.0.1:3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Static validation and PHP lint
+        run: |
+          python3 check_release.py
+          php -v
+          php -l stospac-content-mcp.php
+          php -l tests/wordpress-staging.php
+      - name: Create empty WordPress staging installation
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location 'https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar' -o "$RUNNER_TEMP/wp-cli.phar"
+          mkdir -p "$RUNNER_TEMP/stospac-wp"
+          wp() { php "$RUNNER_TEMP/wp-cli.phar" --path="$RUNNER_TEMP/stospac-wp" "$@"; }
+          wp core download --version=6.9 --skip-content
+          wp config create --dbname=stospac_ci --dbuser=root --dbpass=ci-only-example --dbhost=127.0.0.1:3306
+          wp config set WP_ENVIRONMENT_TYPE local
+          wp core install --url=https://stospac-ci.invalid --title='Disposable Stospac CI' --admin_user=ci-admin --admin_password="$(openssl rand -hex 24)" --admin_email=ci@stospac-ci.invalid --skip-email
+          mkdir -p "$RUNNER_TEMP/stospac-wp/wp-content/plugins/stospac-content-mcp"
+          cp stospac-content-mcp.php "$RUNNER_TEMP/stospac-wp/wp-content/plugins/stospac-content-mcp/"
+          wp plugin activate stospac-content-mcp
+          wp plugin install https://github.com/WordPress/mcp-adapter/releases/latest/download/mcp-adapter.zip --activate
+          wp core version
+          wp plugin list --fields=name,version,status
+      - name: Execute isolated authorization and draft lifecycle checks
+        run: |
+          set -euo pipefail
+          wp() { php "$RUNNER_TEMP/wp-cli.phar" --path="$RUNNER_TEMP/stospac-wp" "$@"; }
+          STOSPAC_TEST_MODE=disabled wp eval-file "$GITHUB_WORKSPACE/tests/wordpress-staging.php"
+          wp config set STOSPAC_CONTENT_MCP_ENABLED true --raw
+          wp config set STOSPAC_CONTENT_MCP_DISABLED true --raw
+          STOSPAC_TEST_MODE=kill wp eval-file "$GITHUB_WORKSPACE/tests/wordpress-staging.php"
+          wp config set STOSPAC_CONTENT_MCP_DISABLED false --raw
+          wp config set STOSPAC_CONTENT_MCP_ALLOW_IPS ''
+          STOSPAC_TEST_MODE=empty-ip wp eval-file "$GITHUB_WORKSPACE/tests/wordpress-staging.php"
+          wp config set STOSPAC_CONTENT_MCP_ALLOW_IPS 127.0.0.1
+          STOSPAC_TEST_MODE=enabled wp eval-file "$GITHUB_WORKSPACE/tests/wordpress-staging.php"
